@@ -505,6 +505,17 @@ a.zalo{background:linear-gradient(110deg,#1689ef,#0862bb);border-radius:10px}
 <p id="announcementAdminStatus"></p>
 </div>
 
+<div class="panel" style="border:1px solid #d6a642;background:linear-gradient(135deg,#2b2115,#202027)">
+<h3 style="color:#ffd166">🔔 TẠO POPUP THÔNG BÁO KHI KHÁCH VÀO WEB</h3>
+<p class="small">Đây là thông báo riêng, không đăng vào bảng thông báo công khai. Khách vào website sẽ tự thấy popup; sau khi đóng, popup đó sẽ ẩn trong 2 giờ trên thiết bị của khách.</p>
+<label>Tiêu đề popup</label>
+<input id="popupAnnouncementTitle" type="text" maxlength="150" placeholder="Ví dụ: THÔNG BÁO BẢO TRÌ WEBSITE">
+<label>Nội dung popup</label>
+<textarea id="popupAnnouncementContent" maxlength="10000" placeholder="Nhập nội dung khách sẽ nhìn thấy khi vào website..."></textarea>
+<button id="publishPopupAnnouncementButton" onclick="adminPublishPopupAnnouncement()">🚀 ĐĂNG POPUP CHO KHÁCH</button>
+<p id="popupAnnouncementAdminStatus"></p>
+</div>
+
 <div class="panel">
 <h3>THÊM TÀI KHOẢN LIÊN QUÂN</h3>
 <p class="small">Chọn ảnh trong thư viện điện thoại, nhập thông tin và đăng bán.</p>
@@ -908,6 +919,7 @@ async function showCustomer(user){
  document.getElementById("customerForms").classList.add("hidden");
  document.getElementById("customerInfo").classList.remove("hidden");
  document.getElementById("adminPanel").classList.add("hidden");
+ document.getElementById("adminPanel").style.display="none";
 
  document.getElementById("customerEmailText").textContent="Email: "+(user.email||"");
  document.getElementById("customerPhoneText").textContent="Số điện thoại: "+(user.user_metadata.phone||"Chưa cập nhật");
@@ -928,6 +940,7 @@ async function customerLogout(){
  document.getElementById("customerForms").classList.remove("hidden");
  document.getElementById("customerInfo").classList.add("hidden");
  document.getElementById("adminPanel").classList.add("hidden");
+ document.getElementById("adminPanel").style.display="none";
  document.getElementById("wheelHistory").textContent="Đăng nhập để xem lịch sử";
 
  showStatus("Đã đăng xuất.");
@@ -1233,9 +1246,13 @@ async function adminLogin(){
 
  msg.textContent="Đăng nhập Admin thành công!";
  document.getElementById("adminLoginBox").style.display="none";
- document.getElementById("adminPanel").classList.remove("hidden");
+ const adminPanel=document.getElementById("adminPanel");
+ adminPanel.classList.remove("hidden");
+ adminPanel.style.display="block";
  document.getElementById("customerInfo").classList.add("hidden");
  document.getElementById("customerForms").classList.add("hidden");
+ // Admin panel nằm trong trang Tài khoản của tôi, tự chuyển đến đó sau khi đăng nhập.
+ if(typeof window.shopShowView === "function") window.shopShowView("profile");
 
  await loadAdminWalletBalance();
  await loadAdminDeposits();
@@ -1324,6 +1341,53 @@ async function adminPublishAnnouncement(){
 
  }catch(error){
   status.textContent="Lỗi đăng thông báo: "+error.message;
+ }finally{
+  button.disabled=false;
+ }
+}
+
+/* THÔNG BÁO POPUP RIÊNG CHO KHÁCH - DÙNG BẢNG site_popup_announcements */
+async function loadPopupAnnouncement(showPopup=true){
+ try{
+  const {data,error}=await supabaseClient
+   .from("site_popup_announcements")
+   .select("id,title,content,created_at,is_active")
+   .eq("is_active",true)
+   .order("created_at",{ascending:false})
+   .limit(1)
+   .maybeSingle();
+  if(error)throw error;
+  if(data&&showPopup&&typeof window.showShopAnnouncement==="function"){
+   window.showShopAnnouncement(data);
+  }
+ }catch(error){
+  console.error("Không tải được popup thông báo:",error.message);
+ }
+}
+
+async function adminPublishPopupAnnouncement(){
+ const status=document.getElementById("popupAnnouncementAdminStatus");
+ const button=document.getElementById("publishPopupAnnouncementButton");
+ if(!currentUser||!isAdminLoggedIn){status.textContent="Vui lòng đăng nhập Admin.";return;}
+ const title=document.getElementById("popupAnnouncementTitle").value.trim();
+ const content=document.getElementById("popupAnnouncementContent").value.trim();
+ if(!title||!content){status.textContent="Vui lòng nhập đầy đủ tiêu đề và nội dung popup.";return;}
+ button.disabled=true;
+ status.textContent="Đang đăng popup...";
+ try{
+  const {data,error}=await supabaseClient
+   .from("site_popup_announcements")
+   .insert({title,content,is_active:true})
+   .select("id,title,content,created_at,is_active")
+   .single();
+  if(error)throw error;
+  document.getElementById("popupAnnouncementTitle").value="";
+  document.getElementById("popupAnnouncementContent").value="";
+  status.textContent="Đăng popup thành công! Khách vào website sẽ thấy thông báo mới.";
+  // Tải lại dữ liệu nhưng không bật popup trên trình duyệt Admin.
+  await loadPopupAnnouncement(false);
+ }catch(error){
+  status.textContent="Lỗi đăng popup: "+error.message;
  }finally{
   button.disabled=false;
  }
@@ -1623,6 +1687,7 @@ async function adminLogout(){
  isAdminLoggedIn=false;
 
  document.getElementById("adminPanel").classList.add("hidden");
+ document.getElementById("adminPanel").style.display="none";
  document.getElementById("customerForms").classList.remove("hidden");
  document.getElementById("customerInfo").classList.add("hidden");
 
@@ -1686,6 +1751,7 @@ async function loadWheelHistory(){
  }
  await loadProducts();
  await loadAnnouncements();
+ await loadPopupAnnouncement();
  await countWebsiteVisit();
  await loadPublicTop("week");
  await loadPublicPurchaseTicker();
@@ -1707,6 +1773,8 @@ async function loadWheelHistory(){
    document.getElementById("adminPanel").classList.remove("hidden");
    document.getElementById("customerForms").classList.add("hidden");
    document.getElementById("customerInfo").classList.add("hidden");
+   // Khôi phục đúng trang quản trị nếu phiên Admin đã đăng nhập sẵn.
+   if(typeof window.shopShowView === "function") window.shopShowView("profile");
    await loadAdminWalletBalance();
    await loadAdminDeposits();
    await loadAdminProducts();
@@ -2085,6 +2153,8 @@ document.head.appendChild(youtubeScript);
  if(footer)support.appendChild(footer);
  profile.appendChild(customer);
  const admin=document.getElementById('adminPanel');
+ // Bảng quản trị được đặt trực tiếp dưới body, tách khỏi các màn hình điều hướng
+ // để không bị app-view hoặc thao tác chuyển trang che khuất sau khi Admin đăng nhập.
  const adminLogin=document.getElementById('adminLoginBox');
  const adminButton=document.getElementById('adminLoginBtn');
  const wheelHistory=document.getElementById('wheelHistory');
@@ -2092,6 +2162,8 @@ document.head.appendChild(youtubeScript);
  nav.className='mobile-bottom-nav';
  nav.innerHTML='<button type="button" class="active" data-view="home"><span class="nav-ico">⌂</span><span>Trang chủ</span></button><button type="button" data-view="promo"><span class="nav-ico">🎁</span><span>Khuyến mãi</span></button><button type="button" data-view="support"><span class="nav-ico">💬</span><span>CSKH</span></button><button type="button" data-view="profile"><span class="nav-ico">👤</span><span>Tôi</span></button>';
  body.append(home,promo,support,profile,nav);
+ // Giữ bảng quản trị ngoài các app-view; trạng thái .hidden quyết định việc hiển thị.
+ if(admin)body.appendChild(admin);
  const views={home,promo,support,profile};
  function showView(name){
   Object.entries(views).forEach(([key,node])=>node.classList.toggle('active',key===name));
@@ -2128,26 +2200,53 @@ document.head.appendChild(youtubeScript);
 
 <script id="shop-promo-popup-script">
 (function(){
-  "use strict";
-  var KEY="shop_lien_quan_promo_closed_at";
-  var HIDE_FOR=2*60*60*1000;
-  function init(){
-    var overlay=document.getElementById("shop-promo-overlay");
-    var closeBtn=document.getElementById("shop-promo-close");
-    if(!overlay||!closeBtn)return;
-    var lastClosed=0;
-    try{lastClosed=Number(localStorage.getItem(KEY)||0)}catch(e){}
-    if(!lastClosed||Date.now()-lastClosed>=HIDE_FOR)overlay.classList.add("shop-promo-show");
-    function close(){
-      overlay.classList.remove("shop-promo-show");
-      try{localStorage.setItem(KEY,String(Date.now()))}catch(e){}
-    }
-    closeBtn.addEventListener("click",close);
-    overlay.addEventListener("click",function(e){if(e.target===overlay)close()});
-    document.addEventListener("keydown",function(e){if(e.key==="Escape"&&overlay.classList.contains("shop-promo-show"))close()});
+ "use strict";
+ var CLOSED_ID_KEY="shop_lien_quan_promo_closed_id";
+ var CLOSED_AT_KEY="shop_lien_quan_promo_closed_at";
+ var HIDE_FOR=2*60*60*1000;
+ var overlay,closeBtn,currentAnnouncementId="";
+
+ function close(){
+  if(!overlay)return;
+  overlay.classList.remove("shop-promo-show");
+  try{
+   localStorage.setItem(CLOSED_ID_KEY,currentAnnouncementId);
+   localStorage.setItem(CLOSED_AT_KEY,String(Date.now()));
+  }catch(e){}
+ }
+
+ function init(){
+  overlay=document.getElementById("shop-promo-overlay");
+  closeBtn=document.getElementById("shop-promo-close");
+  if(!overlay||!closeBtn)return;
+  closeBtn.addEventListener("click",close);
+  overlay.addEventListener("click",function(e){if(e.target===overlay)close()});
+  document.addEventListener("keydown",function(e){
+   if(e.key==="Escape"&&overlay.classList.contains("shop-promo-show"))close();
+  });
+ }
+
+ // Được gọi sau khi website tải site_popup_announcements riêng từ Supabase.
+ window.showShopAnnouncement=function(item){
+  if(!overlay||!item)return;
+  var title=document.getElementById("shop-promo-title");
+  var message=overlay.querySelector(".shop-promo-message");
+  currentAnnouncementId=String(item.id||"welcome");
+  if(title)title.textContent=item.title||"📢 THÔNG BÁO MỚI";
+  if(message)message.textContent=item.content||"Shop có thông báo mới. Vui lòng theo dõi website để cập nhật.";
+  var closedId="",closedAt=0;
+  try{
+   closedId=localStorage.getItem(CLOSED_ID_KEY)||"";
+   closedAt=Number(localStorage.getItem(CLOSED_AT_KEY)||0);
+  }catch(e){}
+  // Thông báo mới luôn bật lên; thông báo đã đóng chỉ hiện lại sau 2 giờ.
+  if(closedId!==currentAnnouncementId||!closedAt||Date.now()-closedAt>=HIDE_FOR){
+   overlay.classList.add("shop-promo-show");
   }
-  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);
-  else init();
+ };
+
+ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);
+ else init();
 })();
 </script>
 
