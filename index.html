@@ -284,6 +284,22 @@ a.zalo{background:linear-gradient(110deg,#1689ef,#0862bb);border-radius:10px}
 @media(max-width:420px){#shop-promo-box{padding:25px 18px 19px}#shop-promo-box h2{font-size:20px}}
 </style>
 
+
+<style id="shop-visible-motion-v2">
+@keyframes shopScreenSlideIn{0%{opacity:.15;transform:translate3d(48px,0,0) scale(.97);filter:blur(3px)}65%{opacity:1;transform:translate3d(-5px,0,0) scale(1.005);filter:blur(0)}100%{opacity:1;transform:translate3d(0,0,0) scale(1)}}
+@keyframes shopScreenSlideLeft{0%{opacity:.15;transform:translate3d(-48px,0,0) scale(.97)}100%{opacity:1;transform:translate3d(0,0,0) scale(1)}}
+@keyframes shopButtonPop{0%{transform:scale(1)}35%{transform:scale(.91)}70%{transform:scale(1.07)}100%{transform:scale(1)}}
+@keyframes shopTileReveal{0%{opacity:0;transform:translateY(24px) scale(.94)}100%{opacity:1;transform:translateY(0) scale(1)}}
+.app-view.active.shop-screen-motion,#shopCategoryPage.active.shop-screen-motion{animation:shopScreenSlideIn .58s cubic-bezier(.2,.8,.2,1) both!important}
+.app-view.active.shop-screen-motion-left{animation:shopScreenSlideLeft .48s ease-out both!important}
+#categoryShowcase .category-tile{transition:transform .25s ease,filter .25s ease,box-shadow .25s ease}
+#categoryShowcase .category-tile:active{transform:scale(.93);filter:brightness(1.25);box-shadow:0 0 28px #ffd166aa}
+button:active,.mobile-bottom-nav button:active,.top-tab:active{animation:shopButtonPop .28s ease both}
+#shopCategoryPage .card{animation:shopTileReveal .42s ease both}
+#shopCategoryPage .card:nth-child(2){animation-delay:.04s}#shopCategoryPage .card:nth-child(3){animation-delay:.08s}#shopCategoryPage .card:nth-child(4){animation-delay:.12s}#shopCategoryPage .card:nth-child(5){animation-delay:.16s}#shopCategoryPage .card:nth-child(6){animation-delay:.20s}
+@media(prefers-reduced-motion:reduce){.app-view.active.shop-screen-motion,#shopCategoryPage.active.shop-screen-motion,button:active,.mobile-bottom-nav button:active,.top-tab:active,#shopCategoryPage .card{animation:none!important}}
+</style>
+
 </head>
 
 <body>
@@ -1470,7 +1486,7 @@ function openShopCategoryPage(category){
  if(title)title.textContent=SHOP_CATEGORIES[category];
  // Mo mot man hinh rieng toan man hinh, chi chua danh sach tai khoan thuoc danh muc da chon.
  document.querySelectorAll(".app-view").forEach(view=>{view.classList.remove("active");view.style.display="none";});
- if(page){page.classList.add("active");page.style.setProperty("display","block","important");page.style.setProperty("visibility","visible","important");page.setAttribute("aria-hidden","false");}
+ if(page){page.classList.add("active");page.style.setProperty("display","block","important");page.style.setProperty("visibility","visible","important");page.setAttribute("aria-hidden","false");page.classList.remove("shop-screen-motion");void page.offsetWidth;page.classList.add("shop-screen-motion");}
  const bottomNav=document.querySelector(".mobile-bottom-nav");
  if(bottomNav)bottomNav.style.setProperty("display","none","important");
  document.body.classList.add("shop-category-open");
@@ -2225,9 +2241,17 @@ document.head.appendChild(youtubeScript);
  // Giữ bảng quản trị ngoài các app-view; trạng thái .hidden quyết định việc hiển thị.
  if(admin)body.appendChild(admin);
  const views={home,promo,support,profile};
+ function playShopScreenMotion(node,direction){
+  if(!node)return;
+  node.classList.remove('shop-screen-motion','shop-screen-motion-left');
+  void node.offsetWidth;
+  node.classList.add(direction==='left'?'shop-screen-motion-left':'shop-screen-motion');
+  node.addEventListener('animationend',()=>node.classList.remove('shop-screen-motion','shop-screen-motion-left'),{once:true});
+ }
  function showView(name){
   Object.entries(views).forEach(([key,node])=>node.classList.toggle('active',key===name));
   nav.querySelectorAll('button').forEach(btn=>btn.classList.toggle('active',btn.dataset.view===name));
+  playShopScreenMotion(views[name],'right');
   window.scrollTo({top:0,behavior:'smooth'});
  }
  nav.addEventListener('click',e=>{const btn=e.target.closest('button[data-view]');if(btn)showView(btn.dataset.view);});
