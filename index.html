@@ -591,7 +591,11 @@ button:active,.mobile-bottom-nav button:active,.top-tab:active{animation:shopBut
 <textarea id="blindboxDescription" placeholder="Mô tả phần quà hoặc nội dung gói"></textarea>
 <label>Giá gói (VNĐ)</label>
 <input id="blindboxPrice" type="number" min="1" step="1" placeholder="Ví dụ: 20000">
-<label>Đường dẫn ảnh gói (không bắt buộc)</label>
+<label>Chọn ảnh gói túi mù từ điện thoại</label>
+<input id="blindboxImageFile" type="file" accept="image/png,image/jpeg,image/webp" onchange="previewBlindboxImage(event)">
+<img id="blindboxImagePreview" class="hidden" alt="Xem trước ảnh túi mù" style="width:100%;max-width:300px;max-height:190px;object-fit:contain;border-radius:8px;margin:8px 0">
+<p id="blindboxImageStatus" class="small">Ảnh PNG, JPG hoặc WEBP, tối đa 5MB.</p>
+<label>Hoặc dán đường dẫn ảnh (không bắt buộc)</label>
 <input id="blindboxImageUrl" type="url" placeholder="https://...">
 <button type="button" id="createBlindboxButton" onclick="adminCreateBlindboxPackage()">TẠO GÓI TÚI MÙ</button>
 <p id="blindboxCreateStatus" class="small"></p>
@@ -1647,18 +1651,39 @@ async function purchaseBlindbox(packageId,title,price){
  showStatus("Mở túi mù thành công!");
 }
 
+/* ADMIN: ANH GOI TUI MU */
+function previewBlindboxImage(event){
+ const file=event.target.files&&event.target.files[0];
+ const preview=document.getElementById("blindboxImagePreview");
+ const status=document.getElementById("blindboxImageStatus");
+ if(!file){preview.classList.add("hidden");preview.removeAttribute("src");return;}
+ if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>5*1024*1024){
+  event.target.value="";preview.classList.add("hidden");status.textContent="Ảnh không hợp lệ. Chỉ nhận PNG, JPG hoặc WEBP tối đa 5MB.";return;
+ }
+ preview.src=URL.createObjectURL(file);preview.classList.remove("hidden");status.textContent="Đã chọn ảnh: "+file.name;
+}
+
 /* ADMIN: TAO GOI TUI MU */
 async function adminCreateBlindboxPackage(){
  if(!currentUser||!isAdminLoggedIn){alert("Vui lòng đăng nhập Admin.");return;}
  const title=document.getElementById("blindboxTitle").value.trim();
  const description=document.getElementById("blindboxDescription").value.trim();
  const price=Number(document.getElementById("blindboxPrice").value);
- const imageUrl=document.getElementById("blindboxImageUrl").value.trim()||null;
+ let imageUrl=document.getElementById("blindboxImageUrl").value.trim()||null;
+ const imageFile=document.getElementById("blindboxImageFile").files?.[0]||null;
  const status=document.getElementById("blindboxCreateStatus");
  const button=document.getElementById("createBlindboxButton");
  if(!title||!Number.isSafeInteger(price)||price<=0){alert("Vui lòng nhập tên gói và giá nguyên dương.");return;}
  button.disabled=true;status.textContent="Đang tạo gói...";
  try{
+  if(imageFile){
+   if(!["image/png","image/jpeg","image/webp"].includes(imageFile.type)||imageFile.size>5*1024*1024)throw new Error("Ảnh phải là PNG, JPG hoặc WEBP và không quá 5MB.");
+   const safeName=imageFile.name.replace(/[^a-zA-Z0-9._-]/g,"_");
+   const filePath=currentUser.id+"/blindbox/"+Date.now()+"_"+safeName;
+   const {data:uploadData,error:uploadError}=await supabaseClient.storage.from(IMAGE_BUCKET).upload(filePath,imageFile,{cacheControl:"3600",upsert:false,contentType:imageFile.type});
+   if(uploadError)throw new Error("Không tải được ảnh: "+uploadError.message);
+   imageUrl=supabaseClient.storage.from(IMAGE_BUCKET).getPublicUrl(uploadData.path).data.publicUrl;
+  }
   const {data,error}=await supabaseClient.rpc("admin_create_blindbox_package",{
    p_title:title,p_description:description,p_price:price,p_image_url:imageUrl
   });
@@ -1666,6 +1691,8 @@ async function adminCreateBlindboxPackage(){
   const packageId=data?.package_id;
   if(!packageId)throw new Error(data?.message||"Không nhận được mã gói.");
   document.getElementById("blindboxPackageId").value=packageId;
+  document.getElementById("blindboxImageFile").value="";
+  document.getElementById("blindboxImagePreview").classList.add("hidden");
   status.textContent="Tạo gói thành công. Mã gói đã được điền bên dưới. Hãy nhập kho tài khoản.";
   alert("Tạo gói túi mù thành công!");
   await loadBlindboxPackages();await loadAdminBlindboxPackages();
@@ -1706,18 +1733,34 @@ async function loadAdminBlindboxPackages(){
  const box=document.getElementById("adminBlindboxPackageList");if(!box)return;
  box.textContent="Đang tải...";
  const {data,error}=await supabaseClient.from("products")
-  .select("id,title,price,stock_count,sold_count,is_active")
+  .select("id,title,price,image_url,stock_count,sold_count,is_active")
   .eq("category","blindbox").order("created_at",{ascending:false});
  if(error){box.textContent="Lỗi tải gói: "+error.message;return;}
  if(!data?.length){box.textContent="Chưa có gói túi mù.";return;}
  box.innerHTML="";
  data.forEach(p=>{
   const row=document.createElement("div");row.className="item";
+  row.style.cssText="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap";
+  if(p.image_url){const img=document.createElement("img");img.src=p.image_url;img.alt=p.title;img.style.cssText="width:100px;height:76px;object-fit:cover;border-radius:8px";row.appendChild(img);}
+  const details=document.createElement("div");details.style.cssText="flex:1;min-width:180px";
   const name=document.createElement("b");name.textContent=p.title+" - "+money(p.price);
   const info=document.createElement("p");info.textContent="Còn "+Number(p.stock_count||0)+" | Đã bán "+Number(p.sold_count||0)+" | "+(p.is_active?"Đang hoạt động":"Đã tắt");
   const use=document.createElement("button");use.type="button";use.textContent="CHỌN GÓI NÀY ĐỂ NHẬP KHO";use.onclick=()=>{document.getElementById("blindboxPackageId").value=p.id;document.getElementById("blindboxPackageId").scrollIntoView({behavior:"smooth",block:"center"});};
-  row.append(name,info,use);box.appendChild(row);
+  const del=document.createElement("button");del.type="button";del.textContent="XÓA GÓI TÚI MÙ";del.style.background="#8b1e2d";del.disabled=!p.is_active;del.onclick=()=>adminDeleteBlindboxPackage(p.id,p.title);
+  details.append(name,info,use,del);row.appendChild(details);box.appendChild(row);
  });
+}
+
+async function adminDeleteBlindboxPackage(productId,title){
+ if(!currentUser||!isAdminLoggedIn){alert("Vui lòng đăng nhập Admin.");return;}
+ if(!confirm("Bạn chắc chắn muốn xóa gói '"+title+"'? Gói sẽ bị ẩn khỏi cửa hàng và không thể mua nữa. Lịch sử mua và tài khoản đã bán vẫn được giữ lại."))return;
+ try{
+  const {data,error}=await supabaseClient.rpc("admin_delete_blindbox_package",{p_product_id:productId});
+  if(error)throw error;
+  if(data?.success!==true)throw new Error(data?.message||"Không xóa được gói.");
+  alert("Đã xóa gói khỏi cửa hàng.");
+  await Promise.all([loadAdminBlindboxPackages(),loadBlindboxPackages()]);
+ }catch(error){alert("Lỗi xóa gói: "+(error.message||error));}
 }
 
 /* ADMIN THÊM SẢN PHẨM */
