@@ -171,6 +171,15 @@ a.zalo{display:inline-block;background:#0877df;color:white;text-decoration:none;
 .category-tile .category-art{display:block;width:100%;height:auto;aspect-ratio:1.04/1;object-fit:cover;object-position:center}
 @media(min-width:700px){.category-showcase{grid-template-columns:repeat(4,minmax(0,1fr))}.category-tile{min-height:0}}
 
+
+/* DICH VU TANG LIKE DO HOT LQ */
+.like-service-box{margin:18px 0;padding:18px;border:1px solid #b58b43;border-radius:16px;background:linear-gradient(145deg,#211c27,#121722);box-shadow:0 12px 28px #0005}
+.like-service-box h2,.like-service-box h3{color:#ffd166;text-align:center}
+.like-service-box input,.like-service-box select,.like-service-box textarea{width:100%;box-sizing:border-box;margin:7px 0;padding:12px;border-radius:9px;background:#0e1420;color:#fff;border:1px solid #46516a}
+.like-order-item{padding:12px;margin:10px 0;border:1px solid #3c465b;border-radius:11px;background:#111827}
+.like-order-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}
+.like-order-actions button{padding:8px 10px;font-size:12px}
+
 </style>
 <style>
 
@@ -401,6 +410,17 @@ button:active,.mobile-bottom-nav button:active,.top-tab:active{animation:shopBut
  <p class="small" style="text-align:center">Mỗi lần mở nhận ngẫu nhiên 1 tài khoản trong kho. Tài khoản đã giao sẽ không được chọn lại.</p>
  <div id="blindboxPackageList" class="products"><p class="small">Đang tải các gói túi mù...</p></div>
 </div>
+<div class="like-service-box" id="likeServiceSection">
+ <h2>❤️ DỊCH VỤ TĂNG LIKE – ĐỘ HOT LIÊN QUÂN</h2>
+ <p style="text-align:center">1.000 like = 1.000đ. Admin sẽ xử lý đơn thủ công sau khi thanh toán.</p>
+ <label for="likePlayerUid">UID / ID nhân vật Liên Quân</label>
+ <input id="likePlayerUid" type="text" maxlength="80" placeholder="Nhập UID hoặc ID nhân vật của bạn">
+ <label for="likeQuantity">Số lượng like (bội số 1.000)</label>
+ <input id="likeQuantity" type="number" min="1000" step="1000" value="1000" oninput="updateLikePrice()">
+ <p>Thành tiền: <b id="likeTotalPrice" style="color:#ffd166">1.000đ</b></p>
+ <button type="button" onclick="submitLikeOrder()">ĐẶT ĐƠN TĂNG LIKE</button>
+ <p id="likeOrderStatus" class="small"></p>
+</div>
 <div class="category-filter-row" id="categoryFilterRow">
  <button type="button" class="active" data-category="all" onclick="filterProductsByCategory('all')">TẤT CẢ</button>
  <button type="button" data-category="reg0" onclick="filterProductsByCategory('reg0')">ACC REG 0 GAME</button>
@@ -491,6 +511,10 @@ button:active,.mobile-bottom-nav button:active,.top-tab:active{animation:shopBut
 <div class="panel">
 <h3>LỊCH SỬ MUA TÀI KHOẢN</h3>
 <div id="purchaseHistory">Đang tải...</div>
+</div>
+<div class="panel">
+<h3>❤️ LỊCH SỬ ĐƠN TĂNG LIKE</h3>
+<div id="likeCustomerHistory">Đăng nhập để xem lịch sử.</div>
 </div>
 </div>
 <p id="customerStatus"></p>
@@ -615,6 +639,13 @@ button:active,.mobile-bottom-nav button:active,.top-tab:active{animation:shopBut
 <h3>YÊU CẦU NẠP TIỀN</h3>
 <button onclick="loadAdminDeposits()">LÀM MỚI DANH SÁCH</button>
 <div id="adminDeposits">Chưa tải dữ liệu.</div>
+</div>
+
+<div class="panel" id="adminLikeOrdersPanel">
+<h3 style="color:#ffd166">❤️ QUẢN LÝ ĐƠN TĂNG LIKE LIÊN QUÂN</h3>
+<p class="small">Admin tự xử lý tăng like trong game, sau đó cập nhật trạng thái đơn cho khách.</p>
+<button type="button" onclick="loadAdminLikeOrders()">LÀM MỚI ĐƠN TĂNG LIKE</button>
+<div id="adminLikeOrders">Chưa tải dữ liệu.</div>
 </div>
 
 <div class="panel">
@@ -993,6 +1024,7 @@ async function showCustomer(user){
  await loadDepositHistory();
  await loadWalletHistory();
  await loadPurchaseHistory();
+ await loadCustomerLikeOrders();
  await loadReferralInfo();
  await loadWheelHistory();
 }
@@ -1323,6 +1355,7 @@ async function adminLogin(){
  await loadAdminDeposits();
  await loadAdminProducts();
  await loadAdminBlindboxPackages();
+ await loadAdminLikeOrders();
  await loadAdminStats();
 }
 
@@ -1931,6 +1964,96 @@ async function loadAdminProducts(){
   div.appendChild(text);
   box.appendChild(div);
  });
+}
+
+/* DICH VU TANG LIKE LIEN QUAN - 1.000 LIKE = 1.000D */
+function updateLikePrice(){
+ const input=document.getElementById("likeQuantity");
+ const qty=Number(input?.value||0);
+ const total=document.getElementById("likeTotalPrice");
+ if(total) total.textContent=money(Number.isSafeInteger(qty)&&qty>0?qty:0);
+}
+
+async function submitLikeOrder(){
+ const uid=document.getElementById("likePlayerUid").value.trim();
+ const quantity=Number(document.getElementById("likeQuantity").value);
+ const status=document.getElementById("likeOrderStatus");
+ if(!currentUser||isAdminLoggedIn){alert("Vui lòng đăng nhập tài khoản khách hàng trước khi đặt đơn.");document.getElementById("customerBox")?.scrollIntoView({behavior:"smooth"});return;}
+ if(!uid){status.textContent="Vui lòng nhập UID / ID nhân vật Liên Quân.";return;}
+ if(!Number.isSafeInteger(quantity)||quantity<1000||quantity%1000!==0){status.textContent="Số lượng phải từ 1.000 like và tăng theo bội số 1.000.";return;}
+ const total=quantity; // 1.000 like = 1.000đ
+ if(!confirm("Xác nhận đặt "+quantity.toLocaleString("vi-VN")+" like với giá "+money(total)+"? Tiền sẽ được trừ từ ví nếu tạo đơn thành công."))return;
+ status.textContent="Đang tạo đơn, vui lòng chờ...";
+ try{
+  const {data,error}=await supabaseClient.rpc("create_lq_like_order",{p_player_uid:uid,p_quantity:quantity});
+  if(error)throw error;
+  if(data?.success!==true)throw new Error(data?.message||"Không tạo được đơn.");
+  status.textContent="Đặt đơn thành công! Mã đơn: "+data.order_id+". Admin sẽ xử lý thủ công.";
+  await Promise.all([loadWallet(),loadCustomerLikeOrders()]);
+ }catch(error){status.textContent="Đặt đơn thất bại: "+(error.message||error);}
+}
+
+function likeStatusLabel(status){
+ return ({pending:"Chờ xử lý",processing:"Đang xử lý",completed:"Hoàn thành",rejected:"Từ chối"})[status]||status||"";
+}
+
+async function loadCustomerLikeOrders(){
+ const box=document.getElementById("likeCustomerHistory");if(!box)return;
+ if(!currentUser||isAdminLoggedIn){box.textContent="Đăng nhập để xem lịch sử.";return;}
+ box.textContent="Đang tải...";
+ const {data,error}=await supabaseClient.rpc("get_my_lq_like_orders");
+ if(error){box.textContent="Không tải được lịch sử: "+error.message;return;}
+ if(!data?.length){box.textContent="Bạn chưa có đơn tăng like nào.";return;}
+ box.innerHTML="";
+ data.forEach(item=>{
+  const div=document.createElement("div");div.className="like-order-item";
+  const title=document.createElement("b");title.textContent="Đơn #"+item.id;
+  const uid=document.createElement("p");uid.textContent="UID: "+item.player_uid;
+  const qty=document.createElement("p");qty.textContent="Số lượng: "+Number(item.quantity).toLocaleString("vi-VN")+" like";
+  const amount=document.createElement("p");amount.textContent="Thanh toán: "+money(item.amount);
+  const state=document.createElement("p");state.textContent="Trạng thái: "+likeStatusLabel(item.status);
+  const date=document.createElement("p");date.className="small";date.textContent=new Date(item.created_at).toLocaleString("vi-VN");
+  div.append(title,uid,qty,amount,state,date);
+  if(item.admin_note){const note=document.createElement("p");note.textContent="Ghi chú Admin: "+item.admin_note;div.appendChild(note);}
+  box.appendChild(div);
+ });
+}
+
+async function loadAdminLikeOrders(){
+ const box=document.getElementById("adminLikeOrders");if(!box)return;
+ if(!currentUser||!isAdminLoggedIn){box.textContent="Vui lòng đăng nhập Admin.";return;}
+ box.textContent="Đang tải đơn...";
+ const {data,error}=await supabaseClient.rpc("admin_get_lq_like_orders");
+ if(error){box.textContent="Lỗi tải đơn: "+error.message;return;}
+ if(!data?.length){box.textContent="Chưa có đơn tăng like.";return;}
+ box.innerHTML="";
+ data.forEach(item=>{
+  const div=document.createElement("div");div.className="like-order-item";
+  const title=document.createElement("b");title.textContent="ĐƠN #"+item.id+" – "+likeStatusLabel(item.status);
+  const uid=document.createElement("p");uid.textContent="UID/ID game: "+item.player_uid;
+  const qty=document.createElement("p");qty.textContent="Số lượng: "+Number(item.quantity).toLocaleString("vi-VN")+" like";
+  const amount=document.createElement("p");amount.textContent="Đã thu: "+money(item.amount);
+  const customer=document.createElement("p");customer.textContent="Mã khách: "+item.user_id;
+  const date=document.createElement("p");date.className="small";date.textContent=new Date(item.created_at).toLocaleString("vi-VN");
+  const note=document.createElement("input");note.type="text";note.placeholder="Ghi chú cho khách (không bắt buộc)";note.value=item.admin_note||"";note.style.cssText="width:100%;padding:9px;margin:7px 0;background:#101722;color:white;border:1px solid #46516a;border-radius:8px";
+  const actions=document.createElement("div");actions.className="like-order-actions";
+  [["ĐANG XỬ LÝ","processing"],["HOÀN THÀNH","completed"],["TỪ CHỐI","rejected"]].forEach(([label,state])=>{
+   const btn=document.createElement("button");btn.type="button";btn.textContent=label;btn.onclick=()=>adminUpdateLikeOrder(item.id,state,note.value,btn);actions.appendChild(btn);
+  });
+  div.append(title,uid,qty,amount,customer,date,note,actions);box.appendChild(div);
+ });
+}
+
+async function adminUpdateLikeOrder(orderId,status,note,button){
+ if(!currentUser||!isAdminLoggedIn){alert("Bạn chưa đăng nhập Admin.");return;}
+ if(!confirm("Xác nhận cập nhật đơn #"+orderId+" thành: "+likeStatusLabel(status)+"?"))return;
+ button.disabled=true;
+ try{
+  const {data,error}=await supabaseClient.rpc("admin_update_lq_like_order",{p_order_id:orderId,p_status:status,p_admin_note:note||""});
+  if(error)throw error;
+  if(data?.success!==true)throw new Error(data?.message||"Không cập nhật được đơn.");
+  await loadAdminLikeOrders();
+ }catch(error){alert("Lỗi cập nhật đơn: "+error.message);button.disabled=false;}
 }
 
 async function adminLogout(){
