@@ -412,7 +412,7 @@ button:active,.mobile-bottom-nav button:active,.top-tab:active{animation:shopBut
 </div>
 <div class="like-service-box" id="likeServiceSection">
  <h2>❤️ DỊCH VỤ TĂNG LIKE – ĐỘ HOT LIÊN QUÂN</h2>
- <p style="text-align:center">1.000 like = 1.000đ. Admin sẽ xử lý đơn thủ công sau khi thanh toán.</p>
+ <p style="text-align:center">1.000 like = 1.000đ.</p>
  <label for="likePlayerUid">UID / ID nhân vật Liên Quân</label>
  <input id="likePlayerUid" type="text" maxlength="80" placeholder="Nhập UID hoặc ID nhân vật của bạn">
  <label for="likeQuantity">Số lượng like (bội số 1.000)</label>
@@ -1988,7 +1988,7 @@ async function submitLikeOrder(){
   const {data,error}=await supabaseClient.rpc("create_lq_like_order",{p_player_uid:uid,p_quantity:quantity});
   if(error)throw error;
   if(data?.success!==true)throw new Error(data?.message||"Không tạo được đơn.");
-  status.textContent="Đặt đơn thành công! Mã đơn: "+data.order_id+". Admin sẽ xử lý thủ công.";
+  status.textContent="Đặt đơn thành công! Mã đơn: "+data.order_id+".";
   await Promise.all([loadWallet(),loadCustomerLikeOrders()]);
  }catch(error){status.textContent="Đặt đơn thất bại: "+(error.message||error);}
 }
