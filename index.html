@@ -656,7 +656,7 @@ button:active,.mobile-bottom-nav button:active,.top-tab:active{animation:shopBut
 
 <div class="panel" id="adminCustomersPanel">
 <h3 style="color:#ffd166">👥 QUẢN LÝ KHÁCH HÀNG</h3>
-<p class="small">Xem email, số điện thoại, ngày đăng ký, số dư ví và lịch sử mua của từng khách hàng.</p>
+<p class="small">Danh sách tự tải khi Admin đăng nhập. Nhấn vào từng khách để xem số dư, lịch sử nạp tiền và lịch sử mua hàng.</p>
 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
 <input id="adminCustomerSearch" type="search" placeholder="Tìm email / số điện thoại / ID khách hàng" style="flex:1;min-width:220px">
 <button type="button" onclick="loadAdminCustomers()">TÌM KIẾM / LÀM MỚI</button>
@@ -1404,7 +1404,7 @@ async function loadAdminCustomers(){
    const balance=adminCustomerEl("p","Số dư: "+money(customer.balance));
    const stats=adminCustomerEl("p","Đã mua: "+Number(customer.purchase_count||0)+" đơn · Tổng chi: "+money(customer.total_spent));
    const created=adminCustomerEl("p","Đăng ký: "+(customer.created_at?new Date(customer.created_at).toLocaleString("vi-VN"):"Không rõ"));
-   const btn=adminCustomerEl("button","XEM LỊCH SỬ NẠP & MUA");
+   const btn=adminCustomerEl("button","XEM LỊCH SỬ NẠP VÀ MUA");
    btn.type="button"; btn.onclick=()=>loadAdminCustomerDetail(customer.user_id,customer.email||"");
    card.append(heading,phone,balance,stats,created,btn);
    list.appendChild(card);
@@ -1418,31 +1418,34 @@ async function loadAdminCustomerDetail(userId,email){
  const box=document.getElementById("adminCustomerDetail");
  if(!box)return;
  if(!currentUser||!isAdminLoggedIn){box.textContent="Vui lòng đăng nhập Admin.";return;}
- box.textContent="Đang tải lịch sử nạp và mua của "+email+"...";
+ box.textContent="Đang tải thông tin, lịch sử nạp và mua của "+email+"...";
  try{
-  const [depositResult,orderResult]=await Promise.all([
-   supabaseClient.rpc("admin_get_customer_deposits",{p_user_id:userId}),
-   supabaseClient.rpc("admin_get_customer_orders",{p_user_id:userId})
+  const [ordersResult,depositsResult]=await Promise.all([
+   supabaseClient.rpc("admin_get_customer_orders",{p_user_id:userId}),
+   supabaseClient.rpc("admin_get_customer_deposits",{p_user_id:userId})
   ]);
-  if(depositResult.error)throw new Error("Lịch sử nạp tiền: "+depositResult.error.message);
-  if(orderResult.error)throw new Error("Lịch sử mua hàng: "+orderResult.error.message);
-  const deposits=Array.isArray(depositResult.data)?depositResult.data:[];
-  const orders=Array.isArray(orderResult.data)?orderResult.data:[];
+  if(ordersResult.error)throw new Error("Lịch sử mua: "+ordersResult.error.message);
+  if(depositsResult.error)throw new Error("Lịch sử nạp: "+depositsResult.error.message);
+  const orders=Array.isArray(ordersResult.data)?ordersResult.data:[];
+  const deposits=Array.isArray(depositsResult.data)?depositsResult.data:[];
   box.innerHTML="";
   box.appendChild(adminCustomerEl("h3","CHI TIẾT KHÁCH HÀNG: "+email));
-  box.appendChild(adminCustomerEl("h4","💰 LỊCH SỬ NẠP TIỀN ("+deposits.length+")"));
-  if(!deposits.length)box.appendChild(adminCustomerEl("p","Khách hàng chưa có yêu cầu nạp tiền."));
+
+  const depositTitle=adminCustomerEl("h3","LỊCH SỬ NẠP TIỀN");
+  box.appendChild(depositTitle);
+  if(!deposits.length){box.appendChild(adminCustomerEl("p","Khách hàng chưa có yêu cầu nạp tiền."));}
   deposits.forEach(item=>{
    const card=adminCustomerEl("div",undefined,"item");card.style.margin="8px 0";
    card.append(
-    adminCustomerEl("b",money(item.amount)+" · "+(item.status==="approved"?"Đã cộng tiền":item.status==="rejected"?"Đã từ chối":item.status==="pending"?"Chờ xác nhận":(item.status||"Không rõ"))),
-    adminCustomerEl("p","Mã yêu cầu: "+(item.id||"")),
+    adminCustomerEl("b","Số tiền: "+money(item.amount)),
     adminCustomerEl("p","Nội dung chuyển khoản: "+(item.transfer_content||"")),
+    adminCustomerEl("p","Trạng thái: "+(item.status||"Không rõ")),
     adminCustomerEl("p","Thời gian: "+(item.created_at?new Date(item.created_at).toLocaleString("vi-VN"):"Không rõ"))
    );box.appendChild(card);
   });
-  box.appendChild(adminCustomerEl("h4","🛒 LỊCH SỬ MUA HÀNG ("+orders.length+")"));
-  if(!orders.length)box.appendChild(adminCustomerEl("p","Khách hàng chưa có đơn mua."));
+
+  box.appendChild(adminCustomerEl("h3","LỊCH SỬ MUA HÀNG"));
+  if(!orders.length){box.appendChild(adminCustomerEl("p","Khách hàng chưa có đơn mua tài khoản."));}
   orders.forEach(order=>{
    const card=adminCustomerEl("div",undefined,"item");card.style.margin="8px 0";
    card.append(
@@ -1453,7 +1456,7 @@ async function loadAdminCustomerDetail(userId,email){
     adminCustomerEl("p","Thời gian: "+(order.created_at?new Date(order.created_at).toLocaleString("vi-VN"):"Không rõ"))
    );box.appendChild(card);
   });
- }catch(error){box.textContent="Không tải được chi tiết khách hàng: "+(error.message||String(error))+". Hãy chạy SQL bổ sung lịch sử nạp tiền.";}
+ }catch(error){box.textContent="Không tải được chi tiết khách hàng: "+(error.message||String(error))+". Hãy chạy SQL quản lý khách hàng mới trong Supabase.";}
 }
 
 /* ADMIN ĐĂNG THÔNG BÁO */
