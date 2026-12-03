@@ -1404,7 +1404,7 @@ async function loadAdminCustomers(){
    const balance=adminCustomerEl("p","Số dư: "+money(customer.balance));
    const stats=adminCustomerEl("p","Đã mua: "+Number(customer.purchase_count||0)+" đơn · Tổng chi: "+money(customer.total_spent));
    const created=adminCustomerEl("p","Đăng ký: "+(customer.created_at?new Date(customer.created_at).toLocaleString("vi-VN"):"Không rõ"));
-   const btn=adminCustomerEl("button","XEM CHI TIẾT / LỊCH SỬ MUA");
+   const btn=adminCustomerEl("button","XEM LỊCH SỬ NẠP & MUA");
    btn.type="button"; btn.onclick=()=>loadAdminCustomerDetail(customer.user_id,customer.email||"");
    card.append(heading,phone,balance,stats,created,btn);
    list.appendChild(card);
@@ -1418,28 +1418,42 @@ async function loadAdminCustomerDetail(userId,email){
  const box=document.getElementById("adminCustomerDetail");
  if(!box)return;
  if(!currentUser||!isAdminLoggedIn){box.textContent="Vui lòng đăng nhập Admin.";return;}
- box.textContent="Đang tải lịch sử mua của "+email+"...";
+ box.textContent="Đang tải lịch sử nạp và mua của "+email+"...";
  try{
-  const {data,error}=await supabaseClient.rpc("admin_get_customer_orders",{p_user_id:userId});
-  if(error)throw error;
-  const orders=Array.isArray(data)?data:[];
+  const [depositResult,orderResult]=await Promise.all([
+   supabaseClient.rpc("admin_get_customer_deposits",{p_user_id:userId}),
+   supabaseClient.rpc("admin_get_customer_orders",{p_user_id:userId})
+  ]);
+  if(depositResult.error)throw new Error("Lịch sử nạp tiền: "+depositResult.error.message);
+  if(orderResult.error)throw new Error("Lịch sử mua hàng: "+orderResult.error.message);
+  const deposits=Array.isArray(depositResult.data)?depositResult.data:[];
+  const orders=Array.isArray(orderResult.data)?orderResult.data:[];
   box.innerHTML="";
-  const title=adminCustomerEl("h3","LỊCH SỬ MUA: "+email);
-  box.appendChild(title);
-  if(!orders.length){box.appendChild(adminCustomerEl("p","Khách hàng chưa có đơn mua tài khoản."));return;}
+  box.appendChild(adminCustomerEl("h3","CHI TIẾT KHÁCH HÀNG: "+email));
+  box.appendChild(adminCustomerEl("h4","💰 LỊCH SỬ NẠP TIỀN ("+deposits.length+")"));
+  if(!deposits.length)box.appendChild(adminCustomerEl("p","Khách hàng chưa có yêu cầu nạp tiền."));
+  deposits.forEach(item=>{
+   const card=adminCustomerEl("div",undefined,"item");card.style.margin="8px 0";
+   card.append(
+    adminCustomerEl("b",money(item.amount)+" · "+(item.status==="approved"?"Đã cộng tiền":item.status==="rejected"?"Đã từ chối":item.status==="pending"?"Chờ xác nhận":(item.status||"Không rõ"))),
+    adminCustomerEl("p","Mã yêu cầu: "+(item.id||"")),
+    adminCustomerEl("p","Nội dung chuyển khoản: "+(item.transfer_content||"")),
+    adminCustomerEl("p","Thời gian: "+(item.created_at?new Date(item.created_at).toLocaleString("vi-VN"):"Không rõ"))
+   );box.appendChild(card);
+  });
+  box.appendChild(adminCustomerEl("h4","🛒 LỊCH SỬ MUA HÀNG ("+orders.length+")"));
+  if(!orders.length)box.appendChild(adminCustomerEl("p","Khách hàng chưa có đơn mua."));
   orders.forEach(order=>{
-   const card=adminCustomerEl("div",undefined,"item");
-   card.style.margin="8px 0";
+   const card=adminCustomerEl("div",undefined,"item");card.style.margin="8px 0";
    card.append(
     adminCustomerEl("b",order.product_title||("Sản phẩm #"+(order.product_id||"không rõ"))),
     adminCustomerEl("p","Mã đơn: "+(order.id||"")),
     adminCustomerEl("p","Số tiền: "+money(order.amount)),
     adminCustomerEl("p","Trạng thái: "+(order.status||"Không rõ")),
     adminCustomerEl("p","Thời gian: "+(order.created_at?new Date(order.created_at).toLocaleString("vi-VN"):"Không rõ"))
-   );
-   box.appendChild(card);
+   );box.appendChild(card);
   });
- }catch(error){box.textContent="Không tải được lịch sử mua: "+(error.message||String(error))+". Hãy kiểm tra file SQL quản lý khách hàng đã được chạy thành công chưa.";}
+ }catch(error){box.textContent="Không tải được chi tiết khách hàng: "+(error.message||String(error))+". Hãy chạy SQL bổ sung lịch sử nạp tiền.";}
 }
 
 /* ADMIN ĐĂNG THÔNG BÁO */
