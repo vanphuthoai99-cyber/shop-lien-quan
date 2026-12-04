@@ -2072,7 +2072,29 @@ async function loadAdminMapKeyProducts(){
  if(!box)return;
  if(!data?.length){box.textContent="Chưa tạo sản phẩm key.";return;}
  box.innerHTML="";
- data.forEach(p=>{const row=document.createElement("div");row.className="item";const name=document.createElement("b");name.textContent=p.title+" - "+money(p.price);const counts=document.createElement("p");counts.textContent="Còn "+p.stock_count+" key | Đã bán "+p.sold_count+" | "+(p.is_active?"Đang bán":"Đã ẩn");const url=document.createElement("p");url.textContent=p.service_link||"Chưa có đường link";row.append(name,counts,url);box.appendChild(row);});
+ data.forEach(p=>{
+  const row=document.createElement("div");row.className="item";
+  const name=document.createElement("b");name.textContent=p.title+" - "+money(p.price);
+  const counts=document.createElement("p");counts.textContent="Còn "+p.stock_count+" key | Đã bán "+p.sold_count+" | "+(p.is_active?"Đang bán":"Đã ẩn");
+  const url=document.createElement("p");url.textContent=p.service_link||"Chưa có đường link";
+  const del=document.createElement("button");del.type="button";del.textContent="XÓA GÓI KEY";del.style.background="#b91c1c";del.style.color="#fff";del.onclick=()=>adminDeleteMapKeyProduct(p.id,p.title);
+  row.append(name,counts,url,del);box.appendChild(row);
+ });
+}
+
+async function adminDeleteMapKeyProduct(productId,productTitle){
+ if(!currentUser||!isAdminLoggedIn){alert("Vui lòng đăng nhập Admin.");return;}
+ const ok=confirm('Bạn chắc chắn muốn xóa/ẩn gói "'+productTitle+'"? Nếu gói đã có đơn mua, hệ thống chỉ ẩn gói và giữ nguyên lịch sử cùng key đã giao.');
+ if(!ok)return;
+ const status=document.getElementById("mapKeyAdminStatus");
+ status.textContent="Đang xóa/ẩn gói key...";
+ try{
+  const {data,error}=await supabaseClient.rpc("admin_delete_map_key_product",{p_product_id:productId});
+  if(error)throw error;
+  if(data?.success!==true)throw new Error(data?.message||"Không xóa được gói key.");
+  status.textContent=data.message||"Đã xóa/ẩn gói key.";
+  await Promise.all([loadAdminMapKeyProducts(),loadPublicMapKeyProducts()]);
+ }catch(error){status.textContent="Lỗi xóa gói key: "+(error.message||error);}
 }
 
 async function adminCreateMapKeyProduct(){
