@@ -421,6 +421,12 @@ button:active,.mobile-bottom-nav button:active,.top-tab:active{animation:shopBut
  <button type="button" onclick="submitLikeOrder()">ĐẶT ĐƠN TĂNG LIKE</button>
  <p id="likeOrderStatus" class="small"></p>
 </div>
+<div class="panel" id="mapKeyShopSection" style="margin:18px 0;border:1px solid #8b5cf6;background:linear-gradient(145deg,#241b35,#151923)">
+ <h2 style="color:#c4a7ff">🔑 BÁN KEY MAP TỰ ĐỘNG</h2>
+ <p class="small" style="text-align:center">Mua key dịch vụ hợp pháp, thanh toán bằng số dư ví và nhận key tự động sau khi giao dịch thành công.</p>
+ <div id="mapKeyPublicList" class="products"><p class="small">Đang tải danh sách key...</p></div>
+</div>
+
 <div class="category-filter-row" id="categoryFilterRow">
  <button type="button" class="active" data-category="all" onclick="filterProductsByCategory('all')">TẤT CẢ</button>
  <button type="button" data-category="reg0" onclick="filterProductsByCategory('reg0')">ACC REG 0 GAME</button>
@@ -512,6 +518,11 @@ button:active,.mobile-bottom-nav button:active,.top-tab:active{animation:shopBut
 <h3>LỊCH SỬ MUA TÀI KHOẢN</h3>
 <div id="purchaseHistory">Đang tải...</div>
 </div>
+<div class="panel">
+<h3>🔑 LỊCH SỬ MUA KEY MAP</h3>
+<div id="mapKeyCustomerHistory">Đăng nhập để xem lịch sử mua key.</div>
+</div>
+
 <div class="panel">
 <h3>❤️ LỊCH SỬ ĐƠN TĂNG LIKE</h3>
 <div id="likeCustomerHistory">Đăng nhập để xem lịch sử.</div>
@@ -646,6 +657,31 @@ button:active,.mobile-bottom-nav button:active,.top-tab:active{animation:shopBut
 <p class="small">Admin tự xử lý tăng like trong game, sau đó cập nhật trạng thái đơn cho khách.</p>
 <button type="button" onclick="loadAdminLikeOrders()">LÀM MỚI ĐƠN TĂNG LIKE</button>
 <div id="adminLikeOrders">Chưa tải dữ liệu.</div>
+</div>
+
+<div class="panel" id="adminMapKeyPanel" style="border:1px solid #8b5cf6">
+<h3 style="color:#c4a7ff">🔑 QUẢN LÝ BÁN KEY MAP TỰ ĐỘNG</h3>
+<p class="small">Tạo sản phẩm, đặt giá và đường link hướng dẫn/dịch vụ. Mỗi dòng trong ô kho key là một key riêng, chỉ giao một lần.</p>
+<label>Tên sản phẩm</label>
+<input id="mapKeyTitle" type="text" maxlength="120" placeholder="Ví dụ: KEY MAP - GÓI 30 NGÀY">
+<label>Đường link dịch vụ / hướng dẫn</label>
+<input id="mapKeyLink" type="url" placeholder="https://...">
+<label>Giá bán (VNĐ)</label>
+<input id="mapKeyPrice" type="number" min="1" step="1" placeholder="Ví dụ: 50000">
+<label>Mô tả (không bắt buộc)</label>
+<textarea id="mapKeyDescription" maxlength="2000" placeholder="Thông tin gói key..."></textarea>
+<button type="button" id="mapKeyCreateButton" onclick="adminCreateMapKeyProduct()">TẠO SẢN PHẨM KEY</button>
+<p id="mapKeyAdminStatus" class="small"></p>
+<hr>
+<label>Chọn sản phẩm để nhập thêm key</label>
+<select id="mapKeyProductSelect"><option value="">Đang tải...</option></select>
+<label>Nhập kho key (mỗi dòng một key)</label>
+<textarea id="mapKeyBulkInput" rows="6" placeholder="KEY-XXXX-XXXX
+KEY-YYYY-YYYY
+KEY-ZZZZ-ZZZZ"></textarea>
+<button type="button" onclick="adminAddMapKeys()">THÊM KEY VÀO KHO</button>
+<button type="button" onclick="loadAdminMapKeyProducts()">LÀM MỚI KHO KEY</button>
+<div id="mapKeyAdminList" class="small">Chưa tải dữ liệu.</div>
 </div>
 
 <div class="panel">
@@ -1036,6 +1072,7 @@ async function showCustomer(user){
  await loadDepositHistory();
  await loadWalletHistory();
  await loadPurchaseHistory();
+ await loadCustomerMapKeyOrders();
  await loadCustomerLikeOrders();
  await loadReferralInfo();
  await loadWheelHistory();
@@ -1366,6 +1403,7 @@ async function adminLogin(){
  await loadAdminWalletBalance();
  await loadAdminDeposits();
  await loadAdminProducts();
+ await loadAdminMapKeyProducts();
  await loadAdminBlindboxPackages();
  await loadAdminLikeOrders();
  await loadAdminStats();
@@ -1974,6 +2012,91 @@ async function adminAddProduct(){
  }
 }
 
+/* CUA HANG KEY MAP HOP PHAP - GIAO KEY MOT LAN */
+async function loadPublicMapKeyProducts(){
+ const box=document.getElementById("mapKeyPublicList");if(!box)return;
+ const {data,error}=await supabaseClient.rpc("get_map_key_products");
+ if(error){box.textContent="Không tải được sản phẩm key: "+error.message;return;}
+ if(!data?.length){box.textContent="Hiện chưa có sản phẩm key.";return;}
+ box.innerHTML="";
+ data.forEach(p=>{
+  const card=document.createElement("div");card.className="card";
+  const title=document.createElement("h3");title.textContent=p.title;
+  const desc=document.createElement("p");desc.textContent=p.description||"Key dịch vụ";
+  const price=document.createElement("p");price.className="price";price.textContent=money(p.price);
+  const stock=document.createElement("p");stock.className="small";stock.textContent="Còn lại: "+Number(p.stock_count||0)+" key";
+  card.append(title,desc,price,stock);
+  if(p.service_link){const link=document.createElement("a");link.href=p.service_link;link.target="_blank";link.rel="noopener noreferrer";link.textContent="MỞ ĐƯỜNG LINK DỊCH VỤ";link.style.cssText="display:inline-block;color:#c4a7ff;margin:6px 0";card.appendChild(link);}
+  const btn=document.createElement("button");btn.type="button";btn.textContent="MUA KEY TỰ ĐỘNG";btn.disabled=Number(p.stock_count||0)<1;btn.onclick=()=>buyMapKey(p.id,p.title,p.price);card.appendChild(btn);
+  box.appendChild(card);
+ });
+}
+
+async function buyMapKey(productId,title,price){
+ if(!currentUser||isAdminLoggedIn){alert("Vui lòng đăng nhập tài khoản khách hàng trước khi mua.");document.getElementById("customerBox")?.scrollIntoView({behavior:"smooth"});return;}
+ if(!confirm("Mua "+title+" với giá "+money(price)+"? Tiền chỉ bị trừ khi key được giao thành công."))return;
+ try{
+  const {data,error}=await supabaseClient.rpc("purchase_map_key",{p_product_id:productId});
+  if(error)throw error;
+  if(data?.success!==true)throw new Error(data?.message||"Không thể hoàn tất giao dịch.");
+  alert("MUA KEY THÀNH CÔNG!\nKey của bạn: "+data.key_value+"\nHãy lưu lại key này.");
+  await Promise.all([loadWallet(),loadWalletHistory(),loadCustomerMapKeyOrders(),loadPublicMapKeyProducts()]);
+ }catch(error){alert("Mua key thất bại: "+(error.message||error));}
+}
+
+async function loadCustomerMapKeyOrders(){
+ const box=document.getElementById("mapKeyCustomerHistory");if(!box)return;
+ if(!currentUser||isAdminLoggedIn){box.textContent="Đăng nhập để xem lịch sử mua key.";return;}
+ box.textContent="Đang tải lịch sử...";
+ const {data,error}=await supabaseClient.rpc("get_my_map_key_orders");
+ if(error){box.textContent="Không tải được lịch sử: "+error.message;return;}
+ if(!data?.length){box.textContent="Bạn chưa mua key nào.";return;}
+ box.innerHTML="";
+ data.forEach(item=>{
+  const div=document.createElement("div");div.className="item";
+  const title=document.createElement("b");title.textContent=item.product_title||"KEY MAP";
+  const amount=document.createElement("p");amount.textContent="Thanh toán: "+money(item.amount);
+  const key=document.createElement("p");key.textContent="Key đã giao: "+item.key_value;
+  const date=document.createElement("p");date.className="small";date.textContent=new Date(item.created_at).toLocaleString("vi-VN");
+  div.append(title,amount,key,date);box.appendChild(div);
+ });
+}
+
+async function loadAdminMapKeyProducts(){
+ if(!currentUser||!isAdminLoggedIn)return;
+ const box=document.getElementById("mapKeyAdminList"),select=document.getElementById("mapKeyProductSelect");
+ if(box)box.textContent="Đang tải kho key...";
+ const {data,error}=await supabaseClient.rpc("admin_get_map_key_products");
+ if(error){if(box)box.textContent="Lỗi tải kho key: "+error.message;return;}
+ if(select){select.innerHTML="";if(!data?.length){select.add(new Option("Chưa có sản phẩm",""));}else data.forEach(p=>select.add(new Option(p.title+" - còn "+p.stock_count+" / đã bán "+p.sold_count,p.id)));}
+ if(!box)return;
+ if(!data?.length){box.textContent="Chưa tạo sản phẩm key.";return;}
+ box.innerHTML="";
+ data.forEach(p=>{const row=document.createElement("div");row.className="item";const name=document.createElement("b");name.textContent=p.title+" - "+money(p.price);const counts=document.createElement("p");counts.textContent="Còn "+p.stock_count+" key | Đã bán "+p.sold_count+" | "+(p.is_active?"Đang bán":"Đã ẩn");const url=document.createElement("p");url.textContent=p.service_link||"Chưa có đường link";row.append(name,counts,url);box.appendChild(row);});
+}
+
+async function adminCreateMapKeyProduct(){
+ if(!currentUser||!isAdminLoggedIn){alert("Vui lòng đăng nhập Admin.");return;}
+ const title=document.getElementById("mapKeyTitle").value.trim(),link=document.getElementById("mapKeyLink").value.trim(),price=Number(document.getElementById("mapKeyPrice").value),description=document.getElementById("mapKeyDescription").value.trim(),status=document.getElementById("mapKeyAdminStatus");
+ if(!title||!Number.isSafeInteger(price)||price<1){status.textContent="Nhập tên sản phẩm và giá hợp lệ.";return;}
+ if(link){try{const u=new URL(link);if(!["http:","https:"].includes(u.protocol))throw new Error();}catch(e){status.textContent="Đường link phải bắt đầu bằng https:// hoặc http://";return;}}
+ const button=document.getElementById("mapKeyCreateButton");button.disabled=true;status.textContent="Đang tạo sản phẩm...";
+ try{const {data,error}=await supabaseClient.rpc("admin_create_map_key_product",{p_title:title,p_service_link:link||null,p_price:price,p_description:description||null});if(error)throw error;if(data?.success!==true)throw new Error(data?.message||"Không tạo được sản phẩm.");
+  document.getElementById("mapKeyTitle").value="";document.getElementById("mapKeyLink").value="";document.getElementById("mapKeyPrice").value="";document.getElementById("mapKeyDescription").value="";status.textContent="Đã tạo sản phẩm key.";await Promise.all([loadAdminMapKeyProducts(),loadPublicMapKeyProducts()]);if(data.product_id)document.getElementById("mapKeyProductSelect").value=data.product_id;
+ }catch(error){status.textContent="Lỗi: "+(error.message||error);}finally{button.disabled=false;}
+}
+
+async function adminAddMapKeys(){
+ if(!currentUser||!isAdminLoggedIn){alert("Vui lòng đăng nhập Admin.");return;}
+ const productId=document.getElementById("mapKeyProductSelect").value;
+ const keys=[...new Set(document.getElementById("mapKeyBulkInput").value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean))];
+ const status=document.getElementById("mapKeyAdminStatus");
+ if(!productId){status.textContent="Chọn sản phẩm trước khi nhập key.";return;}
+ if(!keys.length){status.textContent="Nhập ít nhất một key, mỗi dòng một key.";return;}
+ if(keys.length>500){status.textContent="Mỗi lần chỉ nhập tối đa 500 key.";return;}
+ try{const {data,error}=await supabaseClient.rpc("admin_add_map_keys",{p_product_id:productId,p_keys:keys});if(error)throw error;if(data?.success!==true)throw new Error(data?.message||"Không thêm được key.");document.getElementById("mapKeyBulkInput").value="";status.textContent="Đã thêm "+data.added_count+" key vào kho.";await Promise.all([loadAdminMapKeyProducts(),loadPublicMapKeyProducts()]);}catch(error){status.textContent="Lỗi nhập kho: "+(error.message||error);}
+}
+
 /* ADMIN DUYỆT NẠP TIỀN */
 async function loadAdminDeposits(){
  const box=document.getElementById("adminDeposits");
@@ -2226,6 +2349,7 @@ async function loadWheelHistory(){
   if(referralInput)referralInput.value=referralFromUrl.toUpperCase();
  }
  await loadProducts();
+ await loadPublicMapKeyProducts();
  await loadBlindboxPackages();
  await loadAnnouncements();
  await loadPopupAnnouncement();
@@ -2255,6 +2379,7 @@ async function loadWheelHistory(){
    await loadAdminWalletBalance();
    await loadAdminDeposits();
    await loadAdminProducts();
+   await loadAdminMapKeyProducts();
    await loadAdminBlindboxPackages();
    await loadAdminStats();
   }else{
