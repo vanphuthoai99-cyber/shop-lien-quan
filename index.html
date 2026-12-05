@@ -712,7 +712,7 @@ KEY-ZZZZ-ZZZZ"></textarea>
  <select id="regBotVHProductSelect"><option value="">Đang tải...</option></select>
  <label>Nhập tài khoản và mật khẩu (mỗi dòng: tài khoản|mật khẩu)</label>
  <textarea id="regBotVHAccountsInput" rows="8" placeholder="acc001|matkhau001&#10;acc002|matkhau002&#10;acc003|matkhau003"></textarea>
- <button type="button" onclick="adminAddRegBotVHAccounts()">NHẬP TÀI KHOẢN VÀO KHO</button>
+ <button type="button" id="regBotVHAddAccountsButton" onclick="adminAddRegBotVHAccounts()">NHẬP TÀI KHOẢN VÀO KHO</button>
  <button type="button" onclick="loadAdminRegBotVHProducts()">LÀM MỚI KHO REG BOT VH</button>
  <div id="adminRegBotVHList" class="small">Chưa tải dữ liệu.</div>
 </div>
@@ -2444,25 +2444,54 @@ async function adminCreateRegBotVHProduct(){
  }catch(error){status.textContent="Lỗi tạo gói: "+(error.message||error);}
 }
 async function adminAddRegBotVHAccounts(){
- if(!currentUser||!isAdminLoggedIn){alert("Vui lòng đăng nhập Admin.");return;}
- const productId=document.getElementById("regBotVHProductSelect").value;
- const raw=document.getElementById("regBotVHAccountsInput").value.trim();
  const status=document.getElementById("regBotVHAdminStatus");
- if(!productId){status.textContent="Chọn gói trước khi nhập kho.";return;}
- const accounts=raw.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>{
-  const parts=line.split("|");return {account_login:(parts.shift()||"").trim(),account_password:parts.join("|").trim()};
- }).filter(a=>a.account_login&&a.account_password);
- if(!accounts.length){status.textContent="Nhập đúng định dạng tài khoản|mật khẩu, mỗi dòng một tài khoản.";return;}
- if(accounts.length>1000){status.textContent="Mỗi lần chỉ nhập tối đa 1.000 tài khoản.";return;}
- status.textContent="Đang nhập "+accounts.length+" tài khoản...";
+ const button=document.getElementById("regBotVHAddAccountsButton");
  try{
-  const {data,error}=await supabaseClient.rpc("admin_add_reg_bot_vh_accounts",{p_product_id:productId,p_accounts:accounts});
+  if(!currentUser||!isAdminLoggedIn){
+   alert("Phiên Admin chưa đăng nhập hoặc đã hết hạn. Vui lòng đăng nhập Admin lại.");
+   return;
+  }
+  const productId=document.getElementById("regBotVHProductSelect")?.value;
+  const raw=document.getElementById("regBotVHAccountsInput")?.value.trim()||"";
+  if(!productId){
+   status.textContent="Bạn chưa chọn gói REG BOT VH. Hãy chọn gói trước.";
+   alert("Bạn chưa chọn gói REG BOT VH.");
+   return;
+  }
+  const lines=raw.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+  const accounts=lines.map((line,index)=>{
+   const parts=line.split("|");
+   const login=(parts.shift()||"").trim();
+   const password=parts.join("|").trim();
+   if(!login||!password)throw new Error("Dòng "+(index+1)+" chưa đúng dạng tài khoản|mật khẩu.");
+   return {account_login:login,account_password:password};
+  });
+  if(!accounts.length){
+   status.textContent="Hãy nhập tài khoản|mật khẩu, mỗi dòng một tài khoản.";
+   alert("Bạn chưa nhập tài khoản. Ví dụ: acc001|matkhau001");
+   return;
+  }
+  if(accounts.length>1000)throw new Error("Mỗi lần chỉ nhập tối đa 1.000 tài khoản.");
+  status.textContent="Đang nhập "+accounts.length+" tài khoản vào kho. Vui lòng chờ...";
+  if(button)button.disabled=true;
+  const {data,error}=await supabaseClient.rpc("admin_add_reg_bot_vh_accounts",{
+   p_product_id:productId,
+   p_accounts:accounts
+  });
   if(error)throw error;
-  if(data?.success!==true)throw new Error(data?.message||"Không nhập được kho.");
+  if(!data||data.success!==true)throw new Error(data?.message||"Máy chủ không xác nhận nhập kho thành công.");
   document.getElementById("regBotVHAccountsInput").value="";
-  status.textContent="Đã nhập "+data.added_count+" tài khoản vào kho.";
-  await loadAdminRegBotVHProducts();await loadRegBotVHProducts();
- }catch(error){status.textContent="Lỗi nhập kho: "+(error.message||error);}
+  status.textContent="THÀNH CÔNG: Đã nhập "+Number(data.added_count||0)+" tài khoản vào kho.";
+  alert("Đã nhập thành công "+Number(data.added_count||0)+" tài khoản vào kho REG BOT VH.");
+  await Promise.all([loadAdminRegBotVHProducts(),loadRegBotVHProducts()]);
+ }catch(error){
+  const message=error?.message||String(error);
+  if(status)status.textContent="LỖI NHẬP KHO: "+message;
+  alert("Không nhập được kho REG BOT VH:\n"+message);
+  console.error("REG BOT VH import error:",error);
+ }finally{
+  if(button)button.disabled=false;
+ }
 }
 async function loadAdminRegBotVHProducts(){
  if(!currentUser||!isAdminLoggedIn)return;
