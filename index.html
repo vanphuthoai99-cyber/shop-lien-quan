@@ -421,6 +421,13 @@ button:active,.mobile-bottom-nav button:active,.top-tab:active{animation:shopBut
  <button type="button" onclick="submitLikeOrder()">ĐẶT ĐƠN TĂNG LIKE</button>
  <p id="likeOrderStatus" class="small"></p>
 </div>
+
+<div class="panel" id="regBotVHShopSection" style="margin:18px 0;border:1px solid #2f9d83;background:linear-gradient(145deg,#142b2b,#151923)">
+ <h2 style="color:#75f0c5">🤖 REG BOT VH – TÀI KHOẢN CÓ SẴN</h2>
+ <p class="small" style="text-align:center">Bán tài khoản có sẵn theo lô. Mỗi đơn tối thiểu 100 tài khoản; nhập số lượng để xem tổng tiền trước khi mua.</p>
+ <div id="regBotVHPublicList" class="products"><p class="small">Đang tải danh sách REG BOT VH...</p></div>
+ <div id="regBotVHDelivery" class="account-result hidden" aria-live="polite"></div>
+</div>
 <div class="panel" id="mapKeyShopSection" style="margin:18px 0;border:1px solid #8b5cf6;background:linear-gradient(145deg,#241b35,#151923)">
  <h2 style="color:#c4a7ff">🔑 BÁN KEY MAP TỰ ĐỘNG</h2>
  <p class="small" style="text-align:center">Mua key dịch vụ hợp pháp, thanh toán bằng số dư ví và nhận key tự động sau khi giao dịch thành công.</p>
@@ -517,6 +524,10 @@ button:active,.mobile-bottom-nav button:active,.top-tab:active{animation:shopBut
 <div class="panel">
 <h3>LỊCH SỬ MUA TÀI KHOẢN</h3>
 <div id="purchaseHistory">Đang tải...</div>
+</div>
+<div class="panel">
+<h3>🤖 LỊCH SỬ MUA REG BOT VH</h3>
+<div id="regBotVHCustomerHistory">Đăng nhập để xem lịch sử mua REG BOT VH.</div>
 </div>
 <div class="panel">
 <h3>🔑 LỊCH SỬ MUA KEY MAP</h3>
@@ -682,6 +693,28 @@ KEY-ZZZZ-ZZZZ"></textarea>
 <button type="button" onclick="adminAddMapKeys()">THÊM KEY VÀO KHO</button>
 <button type="button" onclick="loadAdminMapKeyProducts()">LÀM MỚI KHO KEY</button>
 <div id="mapKeyAdminList" class="small">Chưa tải dữ liệu.</div>
+</div>
+
+
+<div class="panel" id="adminRegBotVHPanel" style="border:1px solid #2f9d83;background:linear-gradient(145deg,#142b2b,#151923)">
+ <h3 style="color:#75f0c5">🤖 QUẢN LÝ REG BOT VH – BÁN TÀI KHOẢN SẴN</h3>
+ <p class="small">Tạo gói với đơn giá cho mỗi tài khoản, sau đó nhập kho theo định dạng mỗi dòng: tài khoản|mật khẩu. Khách chỉ mua được từ 100 tài khoản trở lên.</p>
+ <label>Tên gói</label>
+ <input id="regBotVHTitle" type="text" maxlength="120" placeholder="Ví dụ: REG BOT VH – GÓI 100 ACC">
+ <label>Mô tả</label>
+ <textarea id="regBotVHDescription" maxlength="2000" placeholder="Mô tả loại tài khoản, thông tin bàn giao..."></textarea>
+ <label>Giá bán mỗi tài khoản</label>
+ <input id="regBotVHUnitPrice" type="text" value="5.000 VNĐ/acc" readonly>
+ <button type="button" onclick="adminCreateRegBotVHProduct()">TẠO GÓI REG BOT VH</button>
+ <p id="regBotVHAdminStatus" class="small"></p>
+ <hr>
+ <label>Chọn gói để nhập kho</label>
+ <select id="regBotVHProductSelect"><option value="">Đang tải...</option></select>
+ <label>Nhập tài khoản và mật khẩu (mỗi dòng: tài khoản|mật khẩu)</label>
+ <textarea id="regBotVHAccountsInput" rows="8" placeholder="acc001|matkhau001&#10;acc002|matkhau002&#10;acc003|matkhau003"></textarea>
+ <button type="button" onclick="adminAddRegBotVHAccounts()">NHẬP TÀI KHOẢN VÀO KHO</button>
+ <button type="button" onclick="loadAdminRegBotVHProducts()">LÀM MỚI KHO REG BOT VH</button>
+ <div id="adminRegBotVHList" class="small">Chưa tải dữ liệu.</div>
 </div>
 
 <div class="panel">
@@ -1073,6 +1106,7 @@ async function showCustomer(user){
  await loadWalletHistory();
  await loadPurchaseHistory();
  await loadCustomerMapKeyOrders();
+ await loadRegBotVHHistory();
  await loadCustomerLikeOrders();
  await loadReferralInfo();
  await loadWheelHistory();
@@ -2312,6 +2346,140 @@ async function adminLogout(){
  document.getElementById("customerInfo").classList.add("hidden");
 
  alert("Đã đăng xuất Admin.");
+}
+
+
+/* REG BOT VH: BÁN TÀI KHOẢN CÓ SẴN THEO LÔ TỪ 100 ACC */
+async function loadRegBotVHProducts(){
+ const box=document.getElementById("regBotVHPublicList");if(!box)return;
+ const {data,error}=await supabaseClient.rpc("get_reg_bot_vh_products");
+ if(error){box.textContent="Không tải được REG BOT VH: "+error.message;return;}
+ if(!data?.length){box.innerHTML='<p class="small">Hiện chưa có gói REG BOT VH. Shop sẽ cập nhật sớm.</p>';return;}
+ box.innerHTML="";
+ data.forEach(p=>{
+  const card=document.createElement("div");card.className="card";
+  const title=document.createElement("h3");title.textContent=p.title;
+  const desc=document.createElement("p");desc.textContent=p.description||"Tài khoản có sẵn";
+  const unit=document.createElement("p");unit.className="price";unit.textContent="Giá bán: 5.000 VNĐ/acc";
+  const stock=document.createElement("p");stock.className="small";stock.textContent="Còn: "+Number(p.stock_count||0)+" acc | Đã bán: "+Number(p.sold_count||0)+" acc";
+  const qtyLabel=document.createElement("label");qtyLabel.textContent="Số lượng mua (tối thiểu 100 acc)";
+  const qty=document.createElement("input");qty.type="number";qty.min="100";qty.max=String(Math.min(5000,Number(p.stock_count||0)));qty.step="1";qty.value=String(Number(p.stock_count||0)>=100?100:100);qty.inputMode="numeric";
+  const total=document.createElement("p");total.style.color="#75f0c5";total.style.fontWeight="900";
+  const update=()=>{const n=Math.floor(Number(qty.value)||0);total.textContent="Tổng tiền: "+money(n*5000);};
+  qty.addEventListener("input",update);update();
+  const btn=document.createElement("button");btn.type="button";btn.textContent="MUA "+p.title;btn.disabled=Number(p.stock_count||0)<100;btn.onclick=()=>buyRegBotVH(p.id,p.title,5000,qty.value,Number(p.stock_count||0));
+  if(Number(p.stock_count||0)<100){const note=document.createElement("p");note.className="small red";note.textContent="Kho chưa đủ 100 acc để đặt mua.";card.append(title,desc,unit,stock,note);}
+  else card.append(title,desc,unit,stock,qtyLabel,qty,total,btn);
+  box.appendChild(card);
+ });
+}
+async function buyRegBotVH(productId,title,unitPrice,quantity,stock){
+ if(!currentUser||isAdminLoggedIn){alert("Vui lòng đăng nhập tài khoản khách hàng trước khi mua.");document.getElementById("customerBox")?.scrollIntoView({behavior:"smooth"});return;}
+ const qty=Math.floor(Number(quantity));
+ if(!Number.isSafeInteger(qty)||qty<100){alert("Mỗi đơn REG BOT VH phải mua tối thiểu 100 tài khoản.");return;}
+ if(qty>Number(stock)){alert("Kho hiện không đủ số lượng bạn chọn.");return;}
+ const total=qty*Number(unitPrice);
+ if(!Number.isSafeInteger(total)||total<=0){alert("Tổng tiền không hợp lệ.");return;}
+ if(!confirm("Xác nhận mua "+qty+" acc "+title+"?\nĐơn giá: "+money(unitPrice)+"\nTổng tiền: "+money(total)+"\nTiền chỉ trừ khi đủ hàng và giao dịch thành công."))return;
+ const box=document.getElementById("regBotVHDelivery");box.classList.remove("hidden");box.textContent="Đang xử lý đơn hàng...";
+ try{
+  const {data,error}=await supabaseClient.rpc("purchase_reg_bot_vh",{p_product_id:productId,p_quantity:qty});
+  if(error)throw error;
+  if(data?.success!==true)throw new Error(data?.message||"Không thể hoàn tất đơn hàng.");
+  box.innerHTML="";
+  const heading=document.createElement("h3");heading.textContent="MUA THÀNH CÔNG – ĐƠN "+qty+" TÀI KHOẢN";
+  const info=document.createElement("p");info.textContent="Đã thanh toán: "+money(data.total_amount)+" | Mã đơn: "+data.order_id;
+  const warning=document.createElement("p");warning.className="small";warning.textContent="Hãy lưu lại thông tin tài khoản và mật khẩu dưới đây. Không chia sẻ cho người khác.";
+  const list=document.createElement("div");
+  (data.accounts||[]).forEach((a,i)=>{
+   const row=document.createElement("div");row.className="item";
+   const text=document.createElement("code");text.textContent=(i+1)+". "+a.account_login+" | "+a.account_password;
+   row.appendChild(text);list.appendChild(row);
+  });
+  const copy=document.createElement("button");copy.type="button";copy.textContent="SAO CHÉP TOÀN BỘ TÀI KHOẢN";
+  copy.onclick=async()=>{const raw=(data.accounts||[]).map(a=>a.account_login+" | "+a.account_password).join("\n");try{await navigator.clipboard.writeText(raw);alert("Đã sao chép danh sách.");}catch(e){alert("Trình duyệt không cho phép sao chép tự động. Vui lòng chọn và sao chép nội dung.");}};
+  box.append(heading,info,warning,list,copy);
+  await Promise.all([loadWallet(),loadWalletHistory(),loadPurchaseHistory(),loadRegBotVHProducts(),loadRegBotVHHistory()]);
+ }catch(error){box.textContent="Mua REG BOT VH thất bại: "+(error.message||error);alert("Mua thất bại: "+(error.message||error));}
+}
+
+async function loadRegBotVHHistory(){
+ const box=document.getElementById("regBotVHCustomerHistory");if(!box)return;
+ if(!currentUser||isAdminLoggedIn){box.textContent="Đăng nhập tài khoản khách hàng để xem lịch sử.";return;}
+ box.textContent="Đang tải lịch sử REG BOT VH...";
+ const {data,error}=await supabaseClient.rpc("get_my_reg_bot_vh_orders");
+ if(error){box.textContent="Không tải được lịch sử: "+error.message;return;}
+ if(!data?.length){box.textContent="Bạn chưa mua REG BOT VH.";return;}
+ box.innerHTML="";
+ data.forEach(order=>{
+  const section=document.createElement("div");section.className="item";
+  const title=document.createElement("b");title.textContent=order.title+" — "+order.quantity+" acc";
+  const total=document.createElement("p");total.textContent="Đã thanh toán: "+money(order.total_amount);
+  const date=document.createElement("p");date.className="small";date.textContent=new Date(order.created_at).toLocaleString("vi-VN")+" | Mã đơn: "+order.order_id;
+  const details=document.createElement("details");
+  const summary=document.createElement("summary");summary.textContent="Xem "+(order.accounts||[]).length+" tài khoản đã nhận";
+  const list=document.createElement("div");
+  (order.accounts||[]).forEach((a,i)=>{const row=document.createElement("div");row.className="item";row.textContent=(i+1)+". "+a.account_login+" | "+a.account_password;list.appendChild(row);});
+  details.append(summary,list);section.append(title,total,date,details);box.appendChild(section);
+ });
+}
+
+async function adminCreateRegBotVHProduct(){
+ if(!currentUser||!isAdminLoggedIn){alert("Vui lòng đăng nhập Admin.");return;}
+ const title=document.getElementById("regBotVHTitle").value.trim();
+ const description=document.getElementById("regBotVHDescription").value.trim();
+ const unitPrice=5000;
+ const status=document.getElementById("regBotVHAdminStatus");
+ if(!title){status.textContent="Vui lòng nhập tên gói.";return;}
+ status.textContent="Đang tạo gói...";
+ try{
+  const {data,error}=await supabaseClient.rpc("admin_create_reg_bot_vh_product",{p_title:title,p_description:description||null,p_unit_price:unitPrice});
+  if(error)throw error;
+  if(data?.success!==true)throw new Error(data?.message||"Không tạo được gói.");
+  document.getElementById("regBotVHTitle").value="";
+  document.getElementById("regBotVHDescription").value="";
+  status.textContent="Đã tạo gói thành công. Chọn gói bên dưới để nhập kho.";
+  await loadAdminRegBotVHProducts();await loadRegBotVHProducts();
+  if(data.product_id)document.getElementById("regBotVHProductSelect").value=data.product_id;
+ }catch(error){status.textContent="Lỗi tạo gói: "+(error.message||error);}
+}
+async function adminAddRegBotVHAccounts(){
+ if(!currentUser||!isAdminLoggedIn){alert("Vui lòng đăng nhập Admin.");return;}
+ const productId=document.getElementById("regBotVHProductSelect").value;
+ const raw=document.getElementById("regBotVHAccountsInput").value.trim();
+ const status=document.getElementById("regBotVHAdminStatus");
+ if(!productId){status.textContent="Chọn gói trước khi nhập kho.";return;}
+ const accounts=raw.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map(line=>{
+  const parts=line.split("|");return {account_login:(parts.shift()||"").trim(),account_password:parts.join("|").trim()};
+ }).filter(a=>a.account_login&&a.account_password);
+ if(!accounts.length){status.textContent="Nhập đúng định dạng tài khoản|mật khẩu, mỗi dòng một tài khoản.";return;}
+ if(accounts.length>1000){status.textContent="Mỗi lần chỉ nhập tối đa 1.000 tài khoản.";return;}
+ status.textContent="Đang nhập "+accounts.length+" tài khoản...";
+ try{
+  const {data,error}=await supabaseClient.rpc("admin_add_reg_bot_vh_accounts",{p_product_id:productId,p_accounts:accounts});
+  if(error)throw error;
+  if(data?.success!==true)throw new Error(data?.message||"Không nhập được kho.");
+  document.getElementById("regBotVHAccountsInput").value="";
+  status.textContent="Đã nhập "+data.added_count+" tài khoản vào kho.";
+  await loadAdminRegBotVHProducts();await loadRegBotVHProducts();
+ }catch(error){status.textContent="Lỗi nhập kho: "+(error.message||error);}
+}
+async function loadAdminRegBotVHProducts(){
+ if(!currentUser||!isAdminLoggedIn)return;
+ const box=document.getElementById("adminRegBotVHList"),select=document.getElementById("regBotVHProductSelect");
+ if(!box||!select)return;
+ const {data,error}=await supabaseClient.rpc("admin_get_reg_bot_vh_products");
+ if(error){box.textContent="Không tải được kho: "+error.message;return;}
+ select.innerHTML='<option value="">-- Chọn gói --</option>';
+ box.innerHTML="";
+ (data||[]).forEach(p=>{
+  const option=document.createElement("option");option.value=p.id;option.textContent=p.title+" — "+money(p.unit_price)+"/acc — còn "+p.stock_count+" acc";select.appendChild(option);
+  const row=document.createElement("div");row.className="item";
+  const title=document.createElement("b");title.textContent=p.title;
+  const detail=document.createElement("p");detail.textContent="Đơn giá: "+money(p.unit_price)+" | Còn: "+p.stock_count+" | Đã bán: "+p.sold_count+" | "+(p.is_active?"Đang bán":"Đã ẩn");
+  row.append(title,detail);box.appendChild(row);
+ });
+ if(!data?.length)box.textContent="Chưa có gói REG BOT VH.";
 }
 
 /* TẢI SẢN PHẨM NGOÀI TRANG CHỦ */
